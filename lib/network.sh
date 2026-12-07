@@ -153,6 +153,7 @@ do_login() {
         log_error "无法构建登录URL"
         return 1
     fi
+    save_portal_origin "$_login_page_url"
 
     log_info "认证URL: $_login_url"
 
@@ -264,6 +265,45 @@ do_login() {
     fi
 }
 
+# 从门户 URL 提取 origin (scheme://host[:port])
+extract_portal_origin() {
+    _origin_url="$1"
+    case "$_origin_url" in
+        http://*/*|https://*/*|http://*|https://*)
+            _origin_scheme="${_origin_url%%://*}"
+            _origin_rest="${_origin_url#*://}"
+            _origin_authority="${_origin_rest%%/*}"
+            _origin_authority="${_origin_authority%%\?*}"
+            if [ -n "$_origin_authority" ] && ! printf '%s' "$_origin_authority" | LC_ALL=C grep -q '[[:space:][:cntrl:]@]'; then
+                printf '%s://%s\n' "$_origin_scheme" "$_origin_authority"
+                return 0
+            fi
+            ;;
+    esac
+    return 1
+}
+
+# 持久化记录最近一次验证有效的门户 origin
+save_portal_origin() {
+    _origin_file="${PORTAL_ORIGIN_FILE:-${CONFIG_DIR}/last_portal_origin}"
+    _origin_val="$(extract_portal_origin "$1")" || return 0
+    mkdir -p "$(dirname "$_origin_file")" 2>/dev/null || return 0
+    printf '%s\n' "$_origin_val" > "$_origin_file" 2>/dev/null || true
+}
+
+# 读取缓存的门户 origin，无效或缺失时回退至默认学校门户地址
+load_portal_origin() {
+    _origin_file="${PORTAL_ORIGIN_FILE:-${CONFIG_DIR}/last_portal_origin}"
+    if [ -f "$_origin_file" ]; then
+        _cached_origin="$(head -n 1 "$_origin_file" 2>/dev/null | tr -d '\r')"
+        if _valid_origin="$(extract_portal_origin "$_cached_origin")"; then
+            printf '%s\n' "$_valid_origin"
+            return 0
+        fi
+    fi
+    printf '%s\n' "${RUIJIE_DEFAULT_PORTAL_ORIGIN:-http://10.30.252.71}"
+}
+
 # 执行下线操作
 # 用法: do_logout [username]
 # 返回: 0=成功/已离线, 1=失败(网络仍在线)
@@ -282,13 +322,17 @@ do_logout() {
     log_step "正在发送下线请求..."
 
     # 获取 portal URL 以构建 logout 地址
-    _login_page_url=$(curl_with_proxy -sS --connect-timeout 5 --max-time 15 "http://www.google.cn/generate_204" 2>/dev/null | awk -F \' '{print $2}')
+    _login_page_url="$(get_login_page_url)"
 
-    if [ -n "$_login_page_url" ]; then
+    if [ -n "$_login_page_url" ] && echo "$_login_page_url" | grep -q "index.jsp"; then
         _logout_url="$(build_login_url "$_login_page_url" | sed 's/method=login/method=logout/')"
     else
-        # fallback: 尝试直接构造
-        _logout_url="http://172.16.16.16/eportal/InterFace.do?method=logout"
+        _logout_url="$(load_portal_origin)/eportal/InterFace.do?method=logout"
+    fi
+
+    _logout_host="$(echo "$_logout_url" | sed -E 's|^https?://([^/:]+).*$|\1|')"
+    if [ -n "$_logout_host" ] && ! echo "$(get_no_proxy_list)" | grep -q "$_logout_host"; then
+        export EXTRA_NO_PROXY="$_logout_host"
     fi
 
     log_info "下线URL: $_logout_url"

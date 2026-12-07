@@ -54,6 +54,8 @@ USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 RUIJIE_CONFIG_HOME="${RUIJIE_CONFIG_HOME:-${HOME:-/root}/.config/ruijie}"
 CONFIG_DIR="${CONFIG_DIR:-$RUIJIE_CONFIG_HOME}"
 CONFIG_FILE="${CONFIG_FILE:-${CONFIG_DIR}/ruijie.conf}"
+PORTAL_ORIGIN_FILE="${PORTAL_ORIGIN_FILE:-${CONFIG_DIR}/last_portal_origin}"
+RUIJIE_DEFAULT_PORTAL_ORIGIN="${RUIJIE_DEFAULT_PORTAL_ORIGIN:-http://10.30.252.71}"
 PIDFILE="${PIDFILE:-/var/run/ruijie-daemon.pid}"
 LOGFILE="${LOGFILE:-/var/log/ruijie-daemon.log}"
 

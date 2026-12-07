@@ -117,6 +117,42 @@ assert_fail check_network
 eval "$_orig_curl_with_proxy"
 
 echo ""
+echo "========== portal origin 持久化与 do_logout 回退测试 =========="
+
+_tmp_origin_dir="$(mktemp -d)"
+PORTAL_ORIGIN_FILE="${_tmp_origin_dir}/last_portal_origin"
+
+# 1. 无缓存时回退至默认真实校网门户
+assert_equals "$(load_portal_origin)" "http://10.30.252.71"
+
+# 2. 保存与读取带端口的 portal origin
+save_portal_origin "http://10.30.252.71:8080/eportal/index.jsp?wlanuserip=1"
+assert_equals "$(load_portal_origin)" "http://10.30.252.71:8080"
+
+# 3. do_logout 在线无重定向时使用缓存的 origin 并直连发送
+_orig_curl_logout="$(declare -f curl_with_proxy)"
+_captured_logout_file="${_tmp_origin_dir}/logout_url"
+curl_with_proxy() {
+    case "$*" in
+        *generate_204*)
+            if echo "$*" | grep -q -- "-I"; then
+                echo "000"
+                return 28
+            fi
+            printf 'HTTP/1.1 204 No Content\r\n\r\n'
+            ;;
+        *method=logout*)
+            printf '%s' "${@: -1}" > "$_captured_logout_file"
+            echo '{"result":"success"}'
+            ;;
+    esac
+}
+assert_success do_logout "testuser"
+assert_equals "$(cat "$_captured_logout_file" 2>/dev/null)" "http://10.30.252.71:8080/eportal/InterFace.do?method=logout"
+eval "$_orig_curl_logout"
+rm -rf "$_tmp_origin_dir"
+
+echo ""
 echo "=========================================="
 echo "  结果: ${GREEN}${PASS} passed${NC}, ${RED}${FAIL} failed${NC}"
 echo "=========================================="
